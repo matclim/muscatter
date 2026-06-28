@@ -11,6 +11,7 @@
 
 #include <string>
 #include <vector>
+#include <algorithm>
 #include <iostream>
 
 using namespace GeoModelKernelUnits;
@@ -54,77 +55,91 @@ GeoPhysVol* placeThinBox(GeoPhysVol*        mother,
 void IronTargetBuilder::build(GeoPhysVol*      world,
                               const SimConfig& cfg)
 {
-    // -----------------------------------------------------------------------
-    //  Iron block
-    // -----------------------------------------------------------------------
-    const double ironHalfX  = 0.5 * cfg.iron_x_mm;
-    const double ironHalfY  = 0.5 * cfg.iron_y_mm;
-    const double ironHalfZ  = 0.5 * cfg.ironThickness_mm();
-    const double ironZc     = cfg.ironCenterZ_mm();
+    const double ironHalfX = 0.5 * cfg.iron_x_mm;
+    const double ironHalfY = 0.5 * cfg.iron_y_mm;
 
-    auto* ironShape = new GeoBox(ironHalfX * mm, ironHalfY * mm, ironHalfZ * mm);
-    auto* ironLog   = new GeoLogVol("IronBlock", ironShape, materials::iron());
-    auto* ironPhys  = new GeoPhysVol(ironLog);
+    // The iron is split at every in-iron scoring-plane z, leaving a thin gap
+    // (width = scoring plane thickness) into which the full-size plane is
+    // slotted.  gap = scoring_dz_mm, so the plane exactly fills it.
+    const double halfGap = 0.5 * cfg.scoring_dz_mm;
 
-    world->add(new GeoNameTag("IronBlock"));
-    world->add(new GeoTransform(GeoTrf::Translate3D(0.0, 0.0, ironZc * mm)));
-    world->add(ironPhys);
+    // Cut points = in-iron scoring-plane z positions, ascending.
+    std::vector<double> cutZ;
+    for (double z : cfg.scoringPlaneZ())
+        if (cfg.insideIron(z)) cutZ.push_back(z);
+    std::sort(cutZ.begin(), cutZ.end());
 
     // -----------------------------------------------------------------------
-    //  Departure marker (gun origin).  Placed inside iron if it falls there,
-    //  using the surrounding material so it is geometrically transparent.
+    //  Iron segments (one between each pair of gaps)
     // -----------------------------------------------------------------------
-    if (cfg.build_departure) {
-        const bool inIron = cfg.insideIron(cfg.departure_z_mm);
-        placeThinBox(inIron ? ironPhys          : world,
-                     inIron ? materials::iron() : materials::air(),
+    int nSeg = 0;
+    auto placeIronSegment = [&](double zLo, double zHi)
+    {
+        const double len = zHi - zLo;
+        if (len <= 1e-6) return;                       // skip degenerate slivers
+        const double zc = 0.5 * (zLo + zHi);
+
+        const std::string nm = "IronBlock_" + std::to_string(nSeg);
+        auto* shape = new GeoBox(ironHalfX * mm, ironHalfY * mm, 0.5 * len * mm);
+        auto* log   = new GeoLogVol(nm.c_str(), shape, materials::iron());
+        auto* phys  = new GeoPhysVol(log);
+
+        world->add(new GeoNameTag(nm.c_str()));
+        world->add(new GeoTransform(GeoTrf::Translate3D(0.0, 0.0, zc * mm)));
+        world->add(phys);
+        ++nSeg;
+
+        // Departure marker, if it lands in this segment: iron daughter, same
+        // material so it stays geometrically transparent.
+        if (cfg.build_departure &&
+            cfg.insideIron(cfg.departure_z_mm) &&
+            cfg.departure_z_mm > zLo && cfg.departure_z_mm < zHi) {
+            placeThinBox(phys, materials::iron(),
+                         "DepartureVolume", "DepartureVolume", /*copyNo=*/-1,
+                         0.5 * cfg.departure_xy_mm, 0.5 * cfg.departure_xy_mm,
+                         0.5 * cfg.departure_dz_mm,
+                         cfg.departure_z_mm, zc);
+        }
+    };
+
+    double segLo = cfg.iron_z0_mm;
+    for (double zCut : cutZ) {
+        placeIronSegment(segLo, zCut - halfGap);
+        segLo = zCut + halfGap;
+    }
+    placeIronSegment(segLo, cfg.iron_z1_mm);
+
+    // Departure marker outside the iron (the default: origin at the upstream
+    // face).  Placed so its downstream face is exactly at the origin z and the
+    // body sits in the air just upstream — never overlapping the iron.
+    if (cfg.build_departure && !cfg.insideIron(cfg.departure_z_mm)) {
+        placeThinBox(world, materials::air(),
                      "DepartureVolume", "DepartureVolume", /*copyNo=*/-1,
-                     0.5 * cfg.departure_xy_mm,
-                     0.5 * cfg.departure_xy_mm,
+                     0.5 * cfg.departure_xy_mm, 0.5 * cfg.departure_xy_mm,
                      0.5 * cfg.departure_dz_mm,
-                     cfg.departure_z_mm,
-                     inIron ? ironZc : 0.0);
+                     cfg.departure_z_mm - 0.5 * cfg.departure_dz_mm, 0.0);
     }
 
     // -----------------------------------------------------------------------
-    //  Scoring planes
+    //  Scoring planes — now ALL full-size world daughters (e.g. 10 x 10 m).
+    //  In-iron planes sit in the gaps between segments; the rest sit in air.
+    //  Material is air (the planes add only a geometry boundary for scoring).
     // -----------------------------------------------------------------------
     const std::vector<double> planeZ = cfg.scoringPlaneZ();
-
-    int nInIron = 0, nInWorld = 0;
     for (std::size_t i = 0; i < planeZ.size(); ++i) {
-        const double z      = planeZ[i];
-        const bool   inIron = cfg.insideIron(z);
-
-        // A plane embedded in the iron must fit inside its mother, so it spans
-        // the iron cross-section (3 x 2 m); a plane in the world keeps the
-        // (larger) configured size so it still catches scattered muons.
-        const double planeHalfX = inIron ? 0.5 * cfg.iron_x_mm
-                                         : 0.5 * cfg.scoring_xy_mm;
-        const double planeHalfY = inIron ? 0.5 * cfg.iron_y_mm
-                                         : 0.5 * cfg.scoring_xy_mm;
-
-        // Same material as the surroundings -> a scoring plane causes no
-        // additional scattering; only the geometry boundary is added so the
-        // sensitive detector can register the crossing.
-        placeThinBox(inIron ? ironPhys          : world,
-                     inIron ? materials::iron() : materials::air(),
-                     inIron ? "ScoringPlane_Fe" : "ScoringPlane_Air",
-                     "ScoringPlane",
-                     static_cast<int>(i),                 // copy number = index
-                     planeHalfX,
-                     planeHalfY,
+        placeThinBox(world, materials::air(),
+                     "ScoringPlane", "ScoringPlane",
+                     static_cast<int>(i),              // copy number = index
+                     0.5 * cfg.scoring_xy_mm, 0.5 * cfg.scoring_xy_mm,
                      0.5 * cfg.scoring_dz_mm,
-                     z,
-                     inIron ? ironZc : 0.0);
-
-        if (inIron) ++nInIron; else ++nInWorld;
+                     planeZ[i], 0.0);
     }
 
     std::cout << "[IronTargetBuilder] iron z = [" << cfg.iron_z0_mm << ", "
-              << cfg.iron_z1_mm << "] mm, thickness = "
-              << cfg.ironThickness_mm() << " mm\n"
+              << cfg.iron_z1_mm << "] mm split into " << nSeg
+              << " segments separated by " << cfg.scoring_dz_mm << " mm gaps\n"
               << "[IronTargetBuilder] scoring planes: " << planeZ.size()
-              << " total (" << nInIron << " embedded in iron, "
-              << nInWorld << " in world)\n";
+              << " (all world daughters, " << cfg.scoring_xy_mm << " x "
+              << cfg.scoring_xy_mm << " mm, " << cfg.scoring_dz_mm
+              << " mm thick)\n";
 }

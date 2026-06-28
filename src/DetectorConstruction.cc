@@ -113,7 +113,7 @@ G4VPhysicalVolume* DetectorConstruction::Construct()
 
     for (auto* lv : *G4LogicalVolumeStore::GetInstance()) {
         const G4String& n = lv->GetName();
-        if      (n == "IronBlock")                       lv->SetVisAttributes(visIron);
+        if      (n.rfind("IronBlock", 0) == 0)           lv->SetVisAttributes(visIron);
         else if (n.rfind("ScoringPlane", 0) == 0)        lv->SetVisAttributes(visPlane);
         else if (n == "DepartureVolume")                 lv->SetVisAttributes(visDep);
         else if (n == "World")                           lv->SetVisAttributes(visInvis);

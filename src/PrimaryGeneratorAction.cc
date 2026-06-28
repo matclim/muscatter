@@ -28,7 +28,8 @@ PrimaryGeneratorAction::PrimaryGeneratorAction(EventStore* store)
     m_fallbackDef = table->FindParticle("mu-");
     m_gun->SetParticleDefinition(m_fallbackDef);
 
-    // Default origin = departure point (0, 0, 4000) mm.
+    // Default origin = iron upstream face (0, 0, 2100) mm; main overrides it
+    // from SimConfig::departure_z_mm via SetPositionMM, for both run modes.
     m_gun->SetParticlePosition(G4ThreeVector(0, 0, m_originZ_mm * mm));
 
     applyGun();

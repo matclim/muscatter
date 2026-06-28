@@ -88,7 +88,8 @@ private:
     // fixed gun
     double        m_momentumGeV = 100.0;
     G4ThreeVector m_dir         = {0, 0, 1};
-    double        m_originZ_mm  = 4000.0;
+    double        m_originZ_mm  = 2100.0;   // overridden by SetPositionMM (main uses
+                                            // SimConfig::departure_z_mm = iron face)
 
     // flux file
     bool   m_useFlux    = false;

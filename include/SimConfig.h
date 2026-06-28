@@ -7,19 +7,19 @@
 //
 //  Layout along +Z (beam direction):
 //
-//      departure point (gun)          z = departure_z_mm        (= 4000)
+//      departure point (gun)          z = departure_z_mm  (= iron_z0_mm = 2100)
 //      iron block                     z = iron_z0_mm .. iron_z1_mm (2100 .. 32720)
 //      scoring planes                 see scoringPlaneZ() below
 //
 //  The muon gun fires straight along +Z; the scoring planes record the phase
 //  space (x,y,z,px,py,pz) of every particle that crosses them.
 //
-//  NOTE on the gun/iron overlap: the default departure point (z = 4000) lies
-//  *inside* the iron block (2100 .. 32720).  The builder handles this cleanly —
-//  any plane or marker whose z falls inside the iron is placed as a daughter of
-//  the iron volume and given the iron material, so it perturbs nothing.  If you
-//  would rather the muons start in vacuum upstream of the iron, just change
-//  departure_z_mm (and the gun --pos-mm default) to something < iron_z0_mm.
+//  The muons are generated at the iron's upstream face (departure_z_mm =
+//  iron_z0_mm) so they enter the block cleanly and traverse all of it.  This
+//  origin is used in BOTH run modes: the fixed gun fires from it, and in flux
+//  mode the file's (x, y) are placed at this z (the file's fZ is ignored).
+//  The gun --pos-mm default in main.cc is taken from departure_z_mm, so the two
+//  cannot drift apart.
 //  ===========================================================================
 
 #include <vector>
@@ -35,7 +35,8 @@ struct SimConfig
     double iron_y_mm    = 2000.0;     // transverse size in y (2 m)
 
     // ---- Departure (gun origin) volume ------------------------------------
-    double departure_z_mm   = 4000.0; // where the muons are fired from
+    double departure_z_mm   = 2100.0; // muon origin = iron upstream face (iron_z0_mm);
+                                      // used in both gun and flux mode
     double departure_xy_mm  = 200.0;  // transverse size of the marker volume
     double departure_dz_mm  = 1.0;    // thickness of the marker volume
     bool   build_departure  = true;   // set false to omit the marker entirely
@@ -46,8 +47,13 @@ struct SimConfig
     //  set of far-downstream planes.
     double scoring_first_z_mm = 10.0;     // 1 cm in front of origin (z = 0)
     double scoring_spacing_mm = 1000.0;   // 1 m between planes
-    double scoring_xy_mm      = 5000.0;   // plane transverse size
-    double scoring_dz_mm      = 0.10;     // plane thickness (thin)
+    double scoring_xy_mm      = 10000.0;  // plane transverse size (10 m x 10 m)
+                                          // (planes embedded in the iron are
+                                          //  necessarily clamped to the iron's
+                                          //  3 x 2 m cross-section in the builder)
+    double scoring_dz_mm      = 0.001;    // plane thickness = 1 µm; this is also
+                                          // the width of the gap cut into the iron
+                                          // at each in-iron plane (the plane fills it)
 
     // Extra individual planes far downstream of the iron.
     std::vector<double> scoring_extra_z_mm = { 83120.0, 96420.0 };

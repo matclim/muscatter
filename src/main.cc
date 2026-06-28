@@ -22,7 +22,7 @@
 //    --n-events <N>            events to simulate            (default 0)
 //    --momentum-GeV <p>        muon momentum |p| [GeV/c]     (default 100)
 //    --particle <name>         Geant4 particle name          (default mu-)
-//    --pos-mm <x> <y> <z>      gun position [mm]             (default 0 0 4000)
+//    --pos-mm <x> <y> <z>      gun position [mm]             (default 0 0 2100)
 //    --dir <px> <py> <pz>      direction vector              (default 0 0 1)
 //    --output <file>           ROOT output file              (default muscatter.root)
 //    --seed <N>                random seed; 0 = time-based   (default 0)
@@ -58,7 +58,7 @@ struct Options {
     std::string particle   = "mu-";
     double      posX_mm    = 0.0;
     double      posY_mm    = 0.0;
-    double      posZ_mm    = 4000.0;
+    double      posZ_mm    = SimConfig{}.departure_z_mm;  // = iron face (2100), both modes
     double      dirX       = 0.0;
     double      dirY       = 0.0;
     double      dirZ       = 1.0;
@@ -82,7 +82,7 @@ static void printUsage(const char* prog)
         "  --n-events <N>          events to simulate          (default 0)\n"
         "  --momentum-GeV <p>      muon momentum |p| [GeV/c]   (default 100)\n"
         "  --particle <name>       Geant4 particle name        (default mu-)\n"
-        "  --pos-mm <x> <y> <z>    gun position [mm]           (default 0 0 4000)\n"
+        "  --pos-mm <x> <y> <z>    gun position [mm]           (default 0 0 2100)\n"
         "  --dir <px> <py> <pz>    direction vector            (default 0 0 1)\n"
         "  --output <file>         ROOT output file            (default muscatter.root)\n"
         "  --seed <N>              random seed; 0=time-based   (default 0)\n"

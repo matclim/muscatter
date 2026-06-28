@@ -15,25 +15,30 @@ pure GeoModel builders → `ExtParameterisedVolumeBuilder` → Geant4, a shared
 
 | Element              | Default                                  |
 |----------------------|------------------------------------------|
-| Departure point (gun)| z = 4000 mm, dir (0,0,1)                  |
+| Departure point (gun)| z = 2100 mm (iron upstream face), dir (0,0,1)  |
 | Iron block           | z = 2100 → 32720 mm, 3 m (x) × 2 m (y) transverse|
-| Scoring planes       | z = 10 mm, then every 1000 mm up to one plane just past the iron (33010 mm), plus z = 83120 mm and z = 96420 mm |
+| Scoring planes       | z = 10 mm, then every 1000 mm up to one plane just past the iron (33010 mm), plus z = 83120 mm and z = 96420 mm; all 10 m × 10 m, 1 µm thick (in-iron ones fill 1 µm gaps cut between iron segments) |
 
 ### Two things to check before a physics run
 
-1. **The default gun (z = 4000) sits inside the iron block (2100 → 32720).**
-   This is taken straight from the spec. The builder handles it correctly: any
-   scoring plane or the departure marker whose z falls inside the iron is placed
-   as a *daughter of the iron volume* and given the iron material, so it adds a
-   geometry boundary (for scoring) but no extra scattering and no overlap. If
-   you actually want the muons to start in air upstream of the iron, change
-   `departure_z_mm` in `SimConfig.h` **and** the `--pos-mm` default / argument.
+1. **Muons originate at the iron upstream face (z = 2100), in both run modes.**
+   `departure_z_mm = iron_z0_mm = 2100`, and the gun `--pos-mm` default in
+   `main.cc` is taken from `departure_z_mm`, so the fixed gun and the flux
+   reader both fire from z = 2100 and the muon traverses the full 30.62 m of
+   iron. The iron is split into segments separated by 1 µm gaps at every
+   in-iron scoring-plane z, and each scoring plane is a full-size (10 × 10 m)
+   world daughter slotted into its gap, so the planes never overlap the iron.
+   Total iron removed by the gaps is ~0.03 mm out of 30.6 m — negligible. To
+   move the origin, change `departure_z_mm` in `SimConfig.h` (the gun default
+   follows automatically) or pass `--pos-mm 0 0 <z>`.
 
-2. **"Origin plane" was read as z = 0**, so the first scoring plane is at
-   z = 10 mm. With the gun at z = 4000 firing +z, the planes at z < 4000 are
-   never crossed by the primary muon (they will simply be empty for it). If the
-   intended origin is the departure point, set `scoring_first_z_mm = 4010` (or
-   whatever offset you want) in `SimConfig.h`.
+2. **Scoring planes are at fixed lab z** (z = 10, then every metre). With the
+   muon origin at z = 2100, the three planes upstream of it (z = 10, 1010,
+   2010) sit in the air before the iron and are never crossed by the primary
+   (they stay empty for it). The muon's initial state at the origin is recorded
+   in the event header (`primary*` branches), and the first plane it reaches is
+   z = 3010 (910 mm into the iron). If you want a plane exactly at entry, add
+   2100 to `scoring_extra_z_mm`.
 
 Every number above is a field in `SimConfig`; nothing else needs editing to
 change the layout. `SimConfig::scoringPlaneZ()` returns the full ordered list.
@@ -92,7 +97,7 @@ reads from `N` to the end.
 
 Per entry: the transverse position `(fX, fY)` and the full momentum vector
 `(fPx, fPy, fPz)` are taken from the file; **`fZ` is ignored** and replaced by
-the origin z (the z component of `--pos-mm`, default 4000 mm); **`fW` is written
+the origin z (the z component of `--pos-mm`, default 2100 mm = iron face); **`fW` is written
 to the output** as the `weight` branch.
 
 **Particle type.** If the tree has an `fPdgCode` branch, the particle is set
